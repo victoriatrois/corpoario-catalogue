@@ -136,3 +136,12 @@ pelo Quarkus Dev Services; por isso, o Docker precisa estar em execução. Eles
 nunca usam o banco de desenvolvimento nem `DB_URL`. Se o socket do Docker não
 estiver no local padrão (por exemplo, no Colima), defina antes `DOCKER_HOST` e
 `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.
+
+Os testes de segurança estão em `ApiSecurityTest`. Eles assinam tokens com chaves
+geradas para a execução e usam um servidor HTTP real no lugar do Users; por isso,
+não precisam do serviço Users nem de arquivos de chave. Cobrem tokens forjados
+(sem assinatura, HMAC, payload alterado, ainda não válidos), credenciais enviadas
+por canais não suportados, o tratamento de papéis (só vale o claim `groups`,
+diferenciando maiúsculas de minúsculas e nunca o corpo da requisição), métodos de
+escrita não suportados e a garantia de que tokens não aparecem em respostas de
+erro nem no log.

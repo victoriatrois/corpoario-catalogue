@@ -133,3 +133,11 @@ Quarkus Dev Services, so Docker must be running. They never use the development
 database or `DB_URL`. If the Docker socket is not at the default location (for
 example, with Colima), set `DOCKER_HOST` and
 `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock` first.
+
+The security tests are in `ApiSecurityTest`. They sign tokens with keys generated
+for the run and use a real HTTP server in place of Users, so they need neither
+the Users service nor any key file. They cover forged tokens (unsigned, HMAC,
+altered payload, not yet valid), credentials sent through unsupported channels,
+role handling (only the `groups` claim counts, case-sensitively, and never the
+request body), unsupported write methods, and that tokens never appear in error
+responses or in the log.
