@@ -59,15 +59,20 @@ chave privada para este serviço.
 | Status | Significado |
 | --- | --- |
 | `401 Unauthorized` | O token está ausente, malformado, expirado, assinado por outra chave ou emitido por outro emissor. A resposta não tem corpo, apenas o cabeçalho `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | O token é válido, mas o claim `groups` não inclui o papel exigido pelo endpoint. A resposta não tem corpo. |
 
 Os endpoints são negados por padrão: cada um precisa declarar `@PermitAll`
 (público) ou `@Authenticated`/um papel (protegido); assim, um endpoint novo sem
 anotação não é exposto por engano.
 
-Isso apenas autentica quem chama. A autorização por perfis e a consulta ao
-Users são tratadas separadamente. Não registre tokens em logs. Para testar no
-Postman, faça login pelo Users e cole o token da resposta na variável
-`userToken` do ambiente Local.
+O acesso é baseado em papéis. Os papéis são os valores do claim `groups` do
+token, que o Users define com o papel da conta. `POST /collages` exige
+`ARTIST`; os endpoints `GET` continuam públicos.
+
+Os papéis são lidos do token como foi emitido, então o Catálogo não verifica se
+a conta continua ativa. A consulta ao Users é tratada separadamente. Não
+registre tokens em logs. Para testar no Postman, faça login pelo Users e cole o
+token da resposta na variável `userToken` do ambiente Local.
 
 ## Executar os testes
 

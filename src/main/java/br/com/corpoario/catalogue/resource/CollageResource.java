@@ -16,9 +16,8 @@ import br.com.corpoario.catalogue.exception.CollageNotFoundException;
 import br.com.corpoario.catalogue.exception.InvalidCollageIdException;
 import br.com.corpoario.catalogue.service.CollageService;
 
-import io.quarkus.security.Authenticated;
-
 import jakarta.annotation.security.PermitAll;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -64,9 +63,10 @@ public class CollageResource {
     }
 
     @POST
-    @Authenticated
+    @RolesAllowed("ARTIST")
     @SecurityRequirement(name = "bearerAuth")
     @APIResponse(responseCode = "401", description = "The bearer token is missing, invalid or expired")
+    @APIResponse(responseCode = "403", description = "The authenticated account does not have the ARTIST role")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response create(@NotNull(message = "Request body cannot be null") @Valid CollageRequest request) {
         Collage collage = new Collage(

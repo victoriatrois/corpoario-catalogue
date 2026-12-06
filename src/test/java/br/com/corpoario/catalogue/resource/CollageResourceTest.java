@@ -18,11 +18,13 @@ import io.smallrye.jwt.build.Jwt;
 import io.restassured.RestAssured;
 import io.restassured.config.JsonConfig;
 import io.restassured.path.json.config.JsonPathConfig.NumberReturnType;
+import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 
 import java.math.BigDecimal;
 import java.security.PrivateKey;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
@@ -360,15 +362,39 @@ public class CollageResourceTest {
         assertNoCollagePersisted();
     }
 
+    @Test
+    void shouldRejectCreationByAccountWithoutArtistRole() {
+        assertPostIsForbidden(tokenWithGroups(Set.of("CUSTOMER")));
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWhenTokenHasNoRoles() {
+        assertPostIsForbidden(tokenWithGroups(Set.of()));
+        assertNoCollagePersisted();
+    }
+
     private String validToken() {
+        return tokenWithGroups(Set.of("ARTIST"));
+    }
+
+    private String tokenWithGroups(Set<String> groups) {
         return Jwt.issuer("users")
             .subject(UUID.randomUUID().toString())
-            .groups("ARTIST")
+            .groups(groups)
             .expiresIn(Duration.ofHours(1))
             .sign();
     }
 
     private void assertPostIsUnauthorized(String token) {
+        postCollage(token).statusCode(401);
+    }
+
+    private void assertPostIsForbidden(String token) {
+        postCollage(token).statusCode(403);
+    }
+
+    private ValidatableResponse postCollage(String token) {
         RequestSpecification request = given().contentType(JSON).body("""
             {
                 "title": "Modern Art",
@@ -381,7 +407,7 @@ public class CollageResourceTest {
             request = request.auth().oauth2(token);
         }
 
-        request.when().post("/collages").then().statusCode(401);
+        return request.when().post("/collages").then();
     }
 
     private void assertNoCollagePersisted() {
