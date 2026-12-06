@@ -4,6 +4,11 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType;
+import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
+import org.eclipse.microprofile.openapi.annotations.security.SecurityScheme;
+
 import br.com.corpoario.catalogue.dto.CollageRequest;
 import br.com.corpoario.catalogue.dto.CollageResponse;
 import br.com.corpoario.catalogue.entity.Collage;
@@ -11,6 +16,9 @@ import br.com.corpoario.catalogue.exception.CollageNotFoundException;
 import br.com.corpoario.catalogue.exception.InvalidCollageIdException;
 import br.com.corpoario.catalogue.service.CollageService;
 
+import io.quarkus.security.Authenticated;
+
+import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -25,12 +33,15 @@ import jakarta.ws.rs.core.Response;
 
 @Path("/collages")
 @Produces(MediaType.APPLICATION_JSON)
+@SecurityScheme(securitySchemeName = "bearerAuth", type = SecuritySchemeType.HTTP,
+    scheme = "bearer", bearerFormat = "JWT")
 public class CollageResource {
 
     @Inject
     CollageService service;
 
     @GET
+    @PermitAll
     public List<CollageResponse> getAll() {
         return service.findAll().stream()
             .map(this::toResponse)
@@ -39,6 +50,7 @@ public class CollageResource {
 
     @Path("/{id}")
     @GET
+    @PermitAll
     public CollageResponse findById(@PathParam("id") String id) {
         UUID collageId = parseCollageId(id);
 
@@ -52,6 +64,9 @@ public class CollageResource {
     }
 
     @POST
+    @Authenticated
+    @SecurityRequirement(name = "bearerAuth")
+    @APIResponse(responseCode = "401", description = "The bearer token is missing, invalid or expired")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response create(@NotNull(message = "Request body cannot be null") @Valid CollageRequest request) {
         Collage collage = new Collage(

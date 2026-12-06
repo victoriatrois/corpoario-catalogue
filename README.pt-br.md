@@ -28,6 +28,12 @@ docker compose up -d
 mvn quarkus:dev
 ```
 
+O Catálogo verifica os JWTs emitidos pelo Users; por isso, antes de iniciá-lo,
+defina `JWT_PUBLIC_KEY_LOCATION` com a chave pública correspondente à chave de
+assinatura do Users (por exemplo,
+`export JWT_PUBLIC_KEY_LOCATION="file:///caminho/para/users-public.pem"`).
+Veja [Autenticação](#autenticação).
+
 Para parar o banco sem apagar os dados, execute `docker compose down`. Consulte
 [a documentação do Docker](documentation/docker.pt-br.md) e
 [a documentação do banco de dados](documentation/database.pt-br.md) para mais detalhes.
@@ -35,6 +41,33 @@ Para parar o banco sem apagar os dados, execute `docker compose down`. Consulte
 O modo de desenvolvimento disponibiliza a interface Swagger UI em
 `http://localhost:8080/q/swagger-ui`. Os endpoints de health check e métricas
 Prometheus ficam em `/q/health` e `/q/metrics`.
+
+## Autenticação
+
+`POST /collages` exige um JWT no cabeçalho `Authorization: Bearer <token>`.
+`GET /collages`, `GET /collages/{id}` e `GET /artist-profile` continuam
+públicos. Os tokens são emitidos pelo Users em `POST /login`; o Catálogo apenas
+os verifica, então precisa somente da chave **pública** do Users. Nunca copie a
+chave privada para este serviço.
+
+| Configuração | Valor |
+| --- | --- |
+| `JWT_PUBLIC_KEY_LOCATION` | Local da chave pública do Users (obrigatória em desenvolvimento e produção). |
+| Emissor (issuer) | `users` |
+| Expiração | Verificada sem tolerância de relógio; mantenha os relógios dos serviços sincronizados. |
+
+| Status | Significado |
+| --- | --- |
+| `401 Unauthorized` | O token está ausente, malformado, expirado, assinado por outra chave ou emitido por outro emissor. A resposta não tem corpo, apenas o cabeçalho `WWW-Authenticate: Bearer`. |
+
+Os endpoints são negados por padrão: cada um precisa declarar `@PermitAll`
+(público) ou `@Authenticated`/um papel (protegido); assim, um endpoint novo sem
+anotação não é exposto por engano.
+
+Isso apenas autentica quem chama. A autorização por perfis e a consulta ao
+Users são tratadas separadamente. Não registre tokens em logs. Para testar no
+Postman, faça login pelo Users e cole o token da resposta na variável
+`userToken` do ambiente Local.
 
 ## Executar os testes
 
