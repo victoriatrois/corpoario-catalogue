@@ -11,13 +11,18 @@ import br.com.corpoario.catalogue.entity.Collage;
 import br.com.corpoario.catalogue.repository.CollageRepository;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
+import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.jwt.build.Jwt;
 
 import io.restassured.RestAssured;
 import io.restassured.config.JsonConfig;
 import io.restassured.path.json.config.JsonPathConfig.NumberReturnType;
+import io.restassured.specification.RequestSpecification;
 
 import java.math.BigDecimal;
+import java.security.PrivateKey;
+import java.time.Duration;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
@@ -39,6 +44,7 @@ import static io.restassured.http.ContentType.JSON;
 // }
 
 @QuarkusTest
+@QuarkusTestResource(value = TestJwtKeys.class, restrictToAnnotatedClass = true)
 public class CollageResourceTest {
     @Inject
     CollageRepository repository;
@@ -213,6 +219,7 @@ public class CollageResourceTest {
     @Test
     void shouldCreateCollage() {
         given()
+            .auth().oauth2(validToken())
             .contentType(JSON)
             .body("""
                 {
@@ -236,6 +243,7 @@ public class CollageResourceTest {
     @Test
     void shouldRejectCollageWithBlankTitle() {
         given()
+            .auth().oauth2(validToken())
             .contentType(JSON)
             .body("""
                 {
@@ -257,6 +265,7 @@ public class CollageResourceTest {
     @Test
     void shouldRejectCollageWithNegativePrice() {
         given()
+            .auth().oauth2(validToken())
             .contentType(JSON)
             .body("""
                 {
@@ -277,6 +286,7 @@ public class CollageResourceTest {
     @Test
     void shouldReportAllInvalidFieldsWithoutPersisting() {
         given()
+            .auth().oauth2(validToken())
             .contentType(JSON)
             .body("""
                 {
@@ -303,6 +313,7 @@ public class CollageResourceTest {
     @Test
     void shouldRejectNullRequestBody() {
         given()
+            .auth().oauth2(validToken())
             .contentType(JSON)
             .body("null")
         .when().post("/collages")
@@ -312,5 +323,72 @@ public class CollageResourceTest {
             .body("status", equalTo(400))
             .body("error", equalTo("Validation error"))
             .body("message", equalTo("Request body cannot be null"));
+    }
+
+    @Test
+    void shouldRejectCreationWithoutToken() {
+        assertPostIsUnauthorized(null);
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWithMalformedToken() {
+        assertPostIsUnauthorized("not-a-jwt");
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWithTokenSignedByAnotherKey() throws Exception {
+        PrivateKey otherKey = TestJwtKeys.generateKeyPair().getPrivate();
+
+        assertPostIsUnauthorized(Jwt.issuer("users").subject(UUID.randomUUID().toString())
+            .expiresIn(Duration.ofHours(1)).sign(otherKey));
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWithTokenFromAnotherIssuer() {
+        assertPostIsUnauthorized(Jwt.issuer("someone-else").subject(UUID.randomUUID().toString())
+            .expiresIn(Duration.ofHours(1)).sign());
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWithExpiredToken() {
+        assertPostIsUnauthorized(Jwt.issuer("users").subject(UUID.randomUUID().toString())
+            .expiresIn(Duration.ofSeconds(-60)).sign());
+        assertNoCollagePersisted();
+    }
+
+    private String validToken() {
+        return Jwt.issuer("users")
+            .subject(UUID.randomUUID().toString())
+            .groups("ARTIST")
+            .expiresIn(Duration.ofHours(1))
+            .sign();
+    }
+
+    private void assertPostIsUnauthorized(String token) {
+        RequestSpecification request = given().contentType(JSON).body("""
+            {
+                "title": "Modern Art",
+                "price": 100.00,
+                "imageUrl": "https://imageurl.com/art.png"
+            }
+            """);
+
+        if (token != null) {
+            request = request.auth().oauth2(token);
+        }
+
+        request.when().post("/collages").then().statusCode(401);
+    }
+
+    private void assertNoCollagePersisted() {
+        given()
+        .when().get("/collages")
+        .then()
+            .statusCode(200)
+            .body("size()", equalTo(0));
     }
 }

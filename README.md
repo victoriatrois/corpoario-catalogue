@@ -28,6 +28,11 @@ docker compose up -d
 mvn quarkus:dev
 ```
 
+Catalogue verifies the JWTs issued by Users, so before starting it, set
+`JWT_PUBLIC_KEY_LOCATION` to the public key that matches Users' signing key (for
+example, `export JWT_PUBLIC_KEY_LOCATION="file:///path/to/users-public.pem"`).
+See [Authentication](#authentication).
+
 To stop the database without deleting its data, run `docker compose down`. See
 [the Docker documentation](documentation/docker.md) and
 [database documentation](documentation/database.md) for details.
@@ -35,6 +40,28 @@ To stop the database without deleting its data, run `docker compose down`. See
 In development mode, Swagger UI is available at
 `http://localhost:8080/q/swagger-ui`. Health checks and Prometheus metrics are
 available at `/q/health` and `/q/metrics`.
+
+## Authentication
+
+`POST /collages` requires a JWT in the `Authorization: Bearer <token>` header.
+`GET /collages`, `GET /collages/{id}` and `GET /artist-profile` stay public.
+Tokens are issued by Users at `POST /login`; Catalogue only verifies them, so it
+needs just Users' **public** key. Never copy the private key into this service.
+
+| Setting | Value |
+| --- | --- |
+| `JWT_PUBLIC_KEY_LOCATION` | Location of Users' public key (required in development and production). |
+| Issuer | `users` |
+| Expiration | Checked without clock skew, so keep service clocks synchronised. |
+
+| Status | Meaning |
+| --- | --- |
+| `401 Unauthorized` | The token is missing, malformed, expired, signed by another key or issued by another issuer. The response has no body, only a `WWW-Authenticate: Bearer` header. |
+
+This only authenticates the caller. Role-based authorisation and the check with
+Users are handled separately. Do not log bearer tokens. To try it in Postman,
+log in through Users, then paste the response token into the `userToken`
+variable of the Local environment.
 
 ## Run the tests
 
