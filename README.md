@@ -58,6 +58,10 @@ needs just Users' **public** key. Never copy the private key into this service.
 | --- | --- |
 | `401 Unauthorized` | The token is missing, malformed, expired, signed by another key or issued by another issuer. The response has no body, only a `WWW-Authenticate: Bearer` header. |
 
+Endpoints are denied by default: each one must declare `@PermitAll` (public) or
+`@Authenticated`/a role (protected), so a new endpoint without an annotation is
+not exposed by accident.
+
 This only authenticates the caller. Role-based authorisation and the check with
 Users are handled separately. Do not log bearer tokens. To try it in Postman,
 log in through Users, then paste the response token into the `userToken`

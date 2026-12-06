@@ -60,6 +60,10 @@ chave privada para este serviço.
 | --- | --- |
 | `401 Unauthorized` | O token está ausente, malformado, expirado, assinado por outra chave ou emitido por outro emissor. A resposta não tem corpo, apenas o cabeçalho `WWW-Authenticate: Bearer`. |
 
+Os endpoints são negados por padrão: cada um precisa declarar `@PermitAll`
+(público) ou `@Authenticated`/um papel (protegido); assim, um endpoint novo sem
+anotação não é exposto por engano.
+
 Isso apenas autentica quem chama. A autorização por perfis e a consulta ao
 Users são tratadas separadamente. Não registre tokens em logs. Para testar no
 Postman, faça login pelo Users e cole o token da resposta na variável

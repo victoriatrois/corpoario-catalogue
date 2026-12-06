@@ -4,6 +4,7 @@ import br.com.corpoario.catalogue.dto.ArtistProfileResponse;
 import br.com.corpoario.catalogue.exception.ErrorResponse;
 import br.com.corpoario.catalogue.service.ArtistProfileService;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 
 import jakarta.ws.rs.GET;
@@ -20,6 +21,7 @@ public class ArtistProfileResource {
     ArtistProfileService service;
 
     @GET
+    @PermitAll
     public Response getCurrent() {
         return service.findCurrent()
             .map(profile -> Response.ok(new ArtistProfileResponse(

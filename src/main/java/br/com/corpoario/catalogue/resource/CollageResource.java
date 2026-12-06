@@ -18,6 +18,7 @@ import br.com.corpoario.catalogue.service.CollageService;
 
 import io.quarkus.security.Authenticated;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -40,6 +41,7 @@ public class CollageResource {
     CollageService service;
 
     @GET
+    @PermitAll
     public List<CollageResponse> getAll() {
         return service.findAll().stream()
             .map(this::toResponse)
@@ -48,6 +50,7 @@ public class CollageResource {
 
     @Path("/{id}")
     @GET
+    @PermitAll
     public CollageResponse findById(@PathParam("id") String id) {
         UUID collageId = parseCollageId(id);
 
