@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.enums.SecuritySchemeType;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement;
@@ -14,6 +15,7 @@ import br.com.corpoario.catalogue.dto.CollageResponse;
 import br.com.corpoario.catalogue.entity.Collage;
 import br.com.corpoario.catalogue.exception.CollageNotFoundException;
 import br.com.corpoario.catalogue.exception.InvalidCollageIdException;
+import br.com.corpoario.catalogue.service.ArtistAuthorisationService;
 import br.com.corpoario.catalogue.service.CollageService;
 
 import jakarta.annotation.security.PermitAll;
@@ -38,6 +40,12 @@ public class CollageResource {
 
     @Inject
     CollageService service;
+
+    @Inject
+    ArtistAuthorisationService authorisation;
+
+    @Inject
+    JsonWebToken token;
 
     @GET
     @PermitAll
@@ -66,9 +74,14 @@ public class CollageResource {
     @RolesAllowed("ARTIST")
     @SecurityRequirement(name = "bearerAuth")
     @APIResponse(responseCode = "401", description = "The bearer token is missing, invalid or expired")
-    @APIResponse(responseCode = "403", description = "The authenticated account does not have the ARTIST role")
+    @APIResponse(responseCode = "403",
+        description = "The account does not have the ARTIST role or Users does not confirm an active ARTIST account")
+    @APIResponse(responseCode = "503", description = "The Users service is unavailable")
+    @APIResponse(responseCode = "504", description = "The Users service did not answer in time")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response create(@NotNull(message = "Request body cannot be null") @Valid CollageRequest request) {
+        authorisation.requireActiveArtist(token.getRawToken());
+
         Collage collage = new Collage(
             request.title(),
             request.price(),

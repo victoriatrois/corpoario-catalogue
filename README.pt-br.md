@@ -69,10 +69,61 @@ O acesso é baseado em papéis. Os papéis são os valores do claim `groups` do
 token, que o Users define com o papel da conta. `POST /collages` exige
 `ARTIST`; os endpoints `GET` continuam públicos.
 
-Os papéis são lidos do token como foi emitido, então o Catálogo não verifica se
-a conta continua ativa. A consulta ao Users é tratada separadamente. Não
-registre tokens em logs. Para testar no Postman, faça login pelo Users e cole o
-token da resposta na variável `userToken` do ambiente Local.
+Os papéis vêm do token como foi emitido; portanto, sozinhos, não indicam se a
+conta continua ativa. Por isso `POST /collages` também consulta o Users, como
+descrito a seguir. Não registre tokens em logs. Para testar no Postman, faça
+login pelo Users e cole o token da resposta na variável `userToken` do ambiente
+Local.
+
+## Publicação e o serviço Users
+
+Depois que o token e o papel `ARTIST` são aceitos e o corpo é válido,
+`POST /collages` pergunta ao Users se a conta pode publicar. O Catálogo chama
+`GET /internal/artist-authorisation` no Users por meio de um Quarkus REST Client
+e repassa o token do chamador no cabeçalho `Authorization`. O Users busca a
+conta em seu próprio banco e confirma que ela está ativa e tem o papel
+`ARTIST`. Nem papel nem identificador informados no corpo da requisição ou no
+token são considerados prova. A colagem só é salva quando o Users responde
+`204 No Content`. Os endpoints `GET` nunca chamam o Users e continuam
+funcionando quando ele está fora do ar.
+
+| Resposta do Users | Resposta de `POST /collages` |
+| --- | --- |
+| `204 No Content` | `201 Created` |
+| `401 Unauthorized` | `401 Unauthorized`: o Users não aceitou a credencial. A resposta tem o corpo de erro e o cabeçalho `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | `403 Forbidden`: a conta não é de uma artista ativa. |
+| Qualquer outro status, ou sem conexão | `503 Service Unavailable`. |
+| Sem resposta dentro do tempo de leitura | `504 Gateway Timeout`. |
+
+Essas respostas têm o corpo `{"status": 503, "error": "...", "message": "..."}`
+e nunca incluem o token nem dados da conta. Em todos os casos a colagem não é
+salva. O Catálogo nunca lê o banco de dados do Users.
+
+O Catálogo registra um aviso no log para um `401` do Users (em geral indica que
+a chave pública ou os relógios diferem), um status inesperado, uma falha de
+conexão ou um timeout. O log traz só o resultado, nunca o token. Apenas o
+timeout de leitura gera `504`; não conseguir conectar a tempo gera `503`.
+
+| Configuração | Padrão | Significado |
+| --- | --- | --- |
+| `USERS_URL` | `http://localhost:8081` em desenvolvimento; obrigatória em produção (sem ela a aplicação não inicia) | Endereço base do Users. |
+| `USERS_CONNECT_TIMEOUT_MS` | `2000` | Tempo para estabelecer a conexão. |
+| `USERS_READ_TIMEOUT_MS` | `3000` | Tempo de espera pela resposta do Users. |
+
+### Executar os dois serviços
+
+Cada serviço tem seu próprio banco PostgreSQL; eles compartilham apenas o
+contrato HTTP e a chave pública do Users.
+
+1. Inicie o Users conforme o README dele (banco na porta `5434`, aplicação em
+   `http://localhost:8081`, com seu par de chaves de assinatura).
+2. Inicie o Catálogo como descrito acima (banco na porta `5432`, aplicação em
+   `http://localhost:8080`), com `JWT_PUBLIC_KEY_LOCATION` apontando para a
+   chave pública do Users.
+3. Faça login pelo Users e envie o token retornado para `POST /collages`.
+
+Com o Users parado, `POST /collages` responde `503` e os endpoints `GET`
+continuam funcionando.
 
 ## Executar os testes
 
