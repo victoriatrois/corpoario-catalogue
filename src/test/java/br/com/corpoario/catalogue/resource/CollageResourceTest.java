@@ -34,6 +34,9 @@ import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static br.com.corpoario.catalogue.resource.TestTokens.tokenWithGroups;
+import static br.com.corpoario.catalogue.resource.TestTokens.validToken;
+
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.notNullValue;
@@ -470,18 +473,6 @@ public class CollageResourceTest {
             .then()
             .statusCode(200);
         assertTrue(UsersStub.receivedAuthorizationHeaders().isEmpty());
-    }
-
-    private String validToken() {
-        return tokenWithGroups(Set.of("ARTIST"));
-    }
-
-    private String tokenWithGroups(Set<String> groups) {
-        return Jwt.issuer("users")
-            .subject(UUID.randomUUID().toString())
-            .groups(groups)
-            .expiresIn(Duration.ofHours(1))
-            .sign();
     }
 
     private void assertPostIsUnauthorized(String token) {
