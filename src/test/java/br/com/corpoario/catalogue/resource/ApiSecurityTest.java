@@ -203,6 +203,26 @@ class ApiSecurityTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = { "/collages", "/collages/00000000-0000-4000-8000-000000000000", "/artist-profile" })
+    void shouldIgnoreAnInvalidTokenOnPublicEndpoints(String path) throws Exception {
+        List<String> invalidTokens = List.of(
+            "not-a-jwt",
+            Jwt.issuer("users").subject(UUID.randomUUID().toString()).groups("ARTIST")
+                .expiresIn(Duration.ofSeconds(-60)).sign(),
+            Jwt.issuer("someone-else").subject(UUID.randomUUID().toString()).groups("ARTIST")
+                .expiresIn(Duration.ofHours(1)).sign(),
+            Jwt.issuer("users").subject(UUID.randomUUID().toString()).groups("ARTIST")
+                .expiresIn(Duration.ofHours(1)).sign(TestJwtKeys.generateKeyPair().getPrivate()));
+
+        for (String token : invalidTokens) {
+            int withoutToken = given().when().get(path).statusCode();
+            given().header("Authorization", "Bearer " + token)
+                .when().get(path)
+                .then().statusCode(withoutToken);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = { "PUT", "PATCH", "DELETE" })
     void shouldNotExposeWritesOtherThanPost(String method) {
         String id = UUID.randomUUID().toString();

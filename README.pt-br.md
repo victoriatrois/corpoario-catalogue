@@ -46,7 +46,9 @@ Prometheus ficam em `/q/health` e `/q/metrics`.
 
 `POST /collages` exige um JWT no cabeçalho `Authorization: Bearer <token>`.
 `GET /collages`, `GET /collages/{id}` e `GET /artist-profile` continuam
-públicos. Os tokens são emitidos pelo Users em `POST /login`; o Catálogo apenas
+públicos: funcionam sem token e ignoram um token inválido ou expirado, então
+quem está com o token vencido ainda consegue ver o catálogo. Os tokens são
+emitidos pelo Users em `POST /login`; o Catálogo apenas
 os verifica, então precisa somente da chave **pública** do Users. Nunca copie a
 chave privada para este serviço.
 

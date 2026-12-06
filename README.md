@@ -44,7 +44,9 @@ available at `/q/health` and `/q/metrics`.
 ## Authentication
 
 `POST /collages` requires a JWT in the `Authorization: Bearer <token>` header.
-`GET /collages`, `GET /collages/{id}` and `GET /artist-profile` stay public.
+`GET /collages`, `GET /collages/{id}` and `GET /artist-profile` stay public: they
+work without a token and ignore an invalid or expired one, so someone whose
+token has expired can still browse the catalogue.
 Tokens are issued by Users at `POST /login`; Catalogue only verifies them, so it
 needs just Users' **public** key. Never copy the private key into this service.
 
