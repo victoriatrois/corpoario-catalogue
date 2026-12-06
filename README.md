@@ -67,11 +67,60 @@ Access is role-based. The roles are the values of the token's `groups` claim,
 which Users sets to the account role. `POST /collages` requires `ARTIST`; the
 `GET` endpoints stay public.
 
-Roles are read from the token as issued, so Catalogue does not check that the
-account is still active. The check with Users is handled separately. Do not log
-bearer tokens. To try it in Postman,
-log in through Users, then paste the response token into the `userToken`
-variable of the Local environment.
+Roles come from the token as issued, so they alone cannot tell whether the
+account is still active. `POST /collages` therefore also asks Users, as
+described below. Do not log bearer tokens. To try it in Postman, log in through
+Users, then paste the response token into the `userToken` variable of the Local
+environment.
+
+## Publishing and the Users service
+
+After the token and the `ARTIST` role are accepted and the body is valid,
+`POST /collages` asks Users whether the account may publish. Catalogue calls
+`GET /internal/artist-authorisation` on Users through a Quarkus REST Client and
+forwards the caller's token in the `Authorization` header. Users looks the
+account up in its own database and confirms that it is active and has the
+`ARTIST` role. Neither a role nor an identifier in the request body or the token
+is trusted. The collage is saved only when Users answers `204 No Content`.
+`GET` endpoints never call Users, so they keep working when it is down.
+
+| Users answers | `POST /collages` answers |
+| --- | --- |
+| `204 No Content` | `201 Created` |
+| `401 Unauthorized` | `401 Unauthorized`: Users did not accept the credential. The response has the error body and the `WWW-Authenticate: Bearer` header. |
+| `403 Forbidden` | `403 Forbidden`: the account is not an active artist. |
+| Any other status, or no connection | `503 Service Unavailable`. |
+| No answer within the read timeout | `504 Gateway Timeout`. |
+
+These responses have the body `{"status": 503, "error": "...", "message": "..."}`
+and never include the token or account data. In every case the collage is not
+saved. Catalogue never reads Users' database.
+
+Catalogue logs a warning for a `401` from Users (it usually means the public key
+or the clocks differ), an unexpected status, a connection failure or a timeout.
+The log has only the outcome, never the token. Only a read timeout gives `504`;
+failing to connect in time gives `503`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `USERS_URL` | `http://localhost:8081` in development; required in production (startup fails without it) | Base address of Users. |
+| `USERS_CONNECT_TIMEOUT_MS` | `2000` | Time to establish the connection. |
+| `USERS_READ_TIMEOUT_MS` | `3000` | Time to wait for Users' answer. |
+
+### Run both services
+
+Each service has its own PostgreSQL database; they share nothing but the HTTP
+contract and Users' public key.
+
+1. Start Users as described in its README (database on port `5434`, application
+   on `http://localhost:8081`, with its signing key pair).
+2. Start Catalogue as described above (database on port `5432`, application on
+   `http://localhost:8080`), with `JWT_PUBLIC_KEY_LOCATION` pointing to Users'
+   public key.
+3. Log in through Users, then send the returned token to `POST /collages`.
+
+Stopping Users makes `POST /collages` answer `503` while the `GET` endpoints
+keep working.
 
 ## Run the tests
 

@@ -21,13 +21,18 @@ import io.restassured.path.json.config.JsonPathConfig.NumberReturnType;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.security.PrivateKey;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -47,6 +52,7 @@ import static io.restassured.http.ContentType.JSON;
 
 @QuarkusTest
 @QuarkusTestResource(value = TestJwtKeys.class, restrictToAnnotatedClass = true)
+@QuarkusTestResource(value = UsersStub.class, restrictToAnnotatedClass = true)
 public class CollageResourceTest {
     @Inject
     CollageRepository repository;
@@ -61,8 +67,9 @@ public class CollageResourceTest {
 
     @BeforeEach
     @Transactional
-    void cleanDatabase() {
+    void cleanDatabase() throws IOException {
         repository.deleteAll();
+        UsersStub.reset();
     }
 
     @Test
@@ -372,6 +379,97 @@ public class CollageResourceTest {
     void shouldRejectCreationWhenTokenHasNoRoles() {
         assertPostIsForbidden(tokenWithGroups(Set.of()));
         assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldForwardTheCredentialToUsersWhenCreatingCollage() {
+        String token = validToken();
+
+        postCollage(token).statusCode(201);
+
+        assertEquals(List.of("Bearer " + token), UsersStub.receivedAuthorizationHeaders());
+    }
+
+    @Test
+    void shouldNotCallUsersWhenTokenLacksArtistRole() {
+        assertPostIsForbidden(tokenWithGroups(Set.of("CUSTOMER")));
+
+        assertTrue(UsersStub.receivedAuthorizationHeaders().isEmpty());
+    }
+
+    @Test
+    void shouldRejectCreationWhenUsersDoesNotAcceptTheCredential() {
+        UsersStub.respondWith(401);
+
+        postCollage(validToken())
+            .statusCode(401)
+            .header("WWW-Authenticate", equalTo("Bearer"))
+            .contentType(JSON)
+            .body("status", equalTo(401))
+            .body("error", equalTo("Unauthorized"));
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWhenUsersDeniesTheAccount() {
+        UsersStub.respondWith(403);
+
+        postCollage(validToken())
+            .statusCode(403)
+            .contentType(JSON)
+            .body("status", equalTo(403))
+            .body("error", equalTo("Forbidden"))
+            .body("message", equalTo("The account is not allowed to publish collages"));
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWhenUsersAnswersWithAnythingButNoContent() {
+        UsersStub.respondWith(200);
+
+        postCollage(validToken()).statusCode(503);
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWhenUsersFails() {
+        UsersStub.respondWith(500);
+
+        postCollage(validToken())
+            .statusCode(503)
+            .contentType(JSON)
+            .body("error", equalTo("Service unavailable"));
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWhenUsersIsUnreachable() {
+        UsersStub.shutDown();
+
+        postCollage(validToken()).statusCode(503);
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldRejectCreationWhenUsersTimesOut() {
+        UsersStub.delayAnswersBy(3000);
+
+        postCollage(validToken())
+            .statusCode(504)
+            .contentType(JSON)
+            .body("error", equalTo("Gateway timeout"));
+        assertNoCollagePersisted();
+    }
+
+    @Test
+    void shouldKeepListingCollagesWhenUsersIsUnavailable() {
+        UsersStub.shutDown();
+
+        given()
+            .when().get("/collages")
+            .then()
+            .statusCode(200);
+        assertTrue(UsersStub.receivedAuthorizationHeaders().isEmpty());
     }
 
     private String validToken() {
